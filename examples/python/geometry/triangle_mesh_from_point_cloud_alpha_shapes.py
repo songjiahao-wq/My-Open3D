@@ -8,11 +8,11 @@
 import open3d as o3d
 
 if __name__ == "__main__":
-    bunny = o3d.data.BunnyMesh()
-    mesh = o3d.io.read_triangle_mesh(bunny.path)
-    mesh.compute_vertex_normals()
+    # bunny = o3d.data.BunnyMesh()
+    pcd = o3d.io.read_triangle_mesh(r'E:\project2024\TiTai_project\Titai-three-cam\examples\out1.ply')
+    pcd.compute_vertex_normals()
 
-    pcd = mesh.sample_points_poisson_disk(750)
+    # pcd = pcd.sample_points_poisson_disk(750)
     print("Displaying input pointcloud ...")
     o3d.visualization.draw_geometries([pcd])
     alpha = 0.03

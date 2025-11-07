@@ -12,7 +12,7 @@ import multiprocessing
 import os, sys
 import numpy as np
 import open3d as o3d
-
+import time
 pyexample_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(pyexample_path)
 
@@ -26,8 +26,112 @@ with_opencv = initialize_opencv()
 if with_opencv:
     from opencv_pose_estimation import pose_estimation
 
+info = 0
+info_flag = False
+time_need = 0
+time_need2 = 0
+time_need3 = 0
+def seg_body(pcd, show=False):
+    if isinstance(pcd, str):
+        pcd = o3d.io.read_point_cloud(pcd)
 
+    # 应用统计离群值去除
+    cl, ind = pcd.remove_statistical_outlier(nb_neighbors=50, std_ratio=1.0)
+    pcd = pcd.select_by_index(ind)
+
+    cl, ind = pcd.remove_radius_outlier(radius=0.05, nb_points=100)
+    pcd = pcd.select_by_index(ind)
+
+    # DBSCAN聚类
+    # labels = np.array(pcd.cluster_dbscan(eps=0.05, min_points=100, print_progress=True))
+    # max_label = labels.max()
+    # print(f"point cloud has {max_label + 1} clusters")
+    # biggest_cluster_idx = [idx for idx, label in enumerate(labels) if label == 0]
+    # pcd = pcd.select_by_index(biggest_cluster_idx)
+
+    # 可视化
+    # o3d.visualization.draw_geometries([main_pcd])
+
+    return pcd
+def pairwise_ICP_registration(source, target, icp_dist):
+    t = o3d.pipelines.registration.registration_icp(
+        source,
+        target,
+        0.02,
+        np.eye(4, 4),
+        o3d.pipelines.registration.TransformationEstimationPointToPlane())
+    # t = o3d.pipelines.registration.registration_icp(
+    #     source,
+    #     target,
+    #     0.01,
+    #     t.transformation,
+    #     o3d.pipelines.registration.TransformationEstimationPointToPlane())
+    info = o3d.pipelines.registration.get_information_matrix_from_point_clouds(
+        source,
+        target,
+        icp_dist,
+        t.transformation)
+    return t, info
 def register_one_rgbd_pair(s, t, color_files, depth_files, intrinsic,
+                           with_opencv, config):
+    global info_flag
+    global info
+    global time_need
+    source_rgbd_image = read_rgbd_image(color_files[s], depth_files[s], True,
+                                        config)
+    target_rgbd_image = read_rgbd_image(color_files[t], depth_files[t], True,
+                                        config)
+
+    option = o3d.pipelines.odometry.OdometryOption()
+    option.depth_diff_max = config["depth_diff_max"]
+    if abs(s - t) != 1:
+        if with_opencv:
+            success_5pt, odo_init = pose_estimation(source_rgbd_image,
+                                                    target_rgbd_image,
+                                                    intrinsic, False)
+            if success_5pt:
+                [success, trans, info
+                ] = o3d.pipelines.odometry.compute_rgbd_odometry(
+                    source_rgbd_image, target_rgbd_image, intrinsic, odo_init,
+                    o3d.pipelines.odometry.RGBDOdometryJacobianFromHybridTerm(),
+                    option)
+                return [success, trans, info]
+        return [False, np.identity(4), np.identity(6)]
+    else:
+        t1 = time.time()
+        source_rgbd_image = read_rgbd_image(color_files[s], depth_files[s], True,
+                                            config)
+        target_rgbd_image = read_rgbd_image(color_files[t], depth_files[t], True,
+                                            config)
+        odo_init = np.identity(4)
+        # if not info_flag:
+        #     [success, trans, info] = o3d.pipelines.odometry.compute_rgbd_odometry(
+        #         source_rgbd_image, target_rgbd_image, intrinsic, odo_init,
+        #         o3d.pipelines.odometry.RGBDOdometryJacobianFromHybridTerm(), option)
+        #     info_flag = True
+        success = True
+        if success:
+            # 将RGBD图像转为点云
+            source_pcd = o3d.geometry.PointCloud.create_from_rgbd_image(source_rgbd_image, intrinsic)
+            target_pcd = o3d.geometry.PointCloud.create_from_rgbd_image(target_rgbd_image, intrinsic)
+            source_pcd = source_pcd.voxel_down_sample(0.004)
+            target_pcd = target_pcd.voxel_down_sample(0.004)
+            # 估计法线
+            source_pcd.estimate_normals(search_param=o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
+            target_pcd.estimate_normals(search_param=o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
+
+            # 执行ICP（Point-to-Plane ICP）
+            # reg_icp = o3d.pipelines.registration.registration_icp(
+            #     source_pcd, target_pcd, 0.02, odo_init,  # 初始变换是odo_init + 上一帧的trans
+            #     o3d.pipelines.registration.TransformationEstimationPointToPlane())
+            reg_icp, info = pairwise_ICP_registration(source_pcd, target_pcd, 0.02)  # 计算旋转矩阵
+
+            # 结果ICP变换
+            Transform_icp = reg_icp.transformation
+            print(time.time() - t1, 'icp耗时', reg_icp.fitness)
+            return [success, Transform_icp, info]
+        return [success, trans, info]
+def register_one_rgbd_pair2(s, t, color_files, depth_files, intrinsic,
                            with_opencv, config):
     source_rgbd_image = read_rgbd_image(color_files[s], depth_files[s], True,
                                         config)
@@ -89,7 +193,7 @@ def make_posegraph_for_fragment(path_dataset, sid, eid, color_files,
 
             # keyframe loop closure
             if s % config['n_keyframes_per_n_frame'] == 0 \
-                    and t % config['n_keyframes_per_n_frame'] == 0:
+                    and t % config['n_keyframes_per_n_frame'] == 0 and s == 0 and t > len(color_files) - 10:
                 print(
                     "Fragment %03d / %03d :: RGBD matching between frame : %d and %d"
                     % (fragment_id, n_fragments - 1, s, t))
@@ -139,6 +243,7 @@ def make_pointcloud_for_fragment(path_dataset, color_files, depth_files,
     pcd.colors = mesh.vertex_colors
     pcd_name = join(path_dataset,
                     config["template_fragment_pointcloud"] % fragment_id)
+    # pcd = seg_body(pcd)
     o3d.io.write_point_cloud(pcd_name,
                              pcd,
                              format='auto',

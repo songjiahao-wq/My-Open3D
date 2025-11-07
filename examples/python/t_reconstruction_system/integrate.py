@@ -71,7 +71,8 @@ if __name__ == '__main__':
     parser = ConfigParser()
     parser.add(
         '--config',
-        is_config_file=True,
+        default='default_config.yml',
+        is_config_file=False,
         help='YAML config file path. Please refer to default_config.yml as a '
         'reference. It overrides the default config file, but will be '
         'overridden by other command line inputs.')

@@ -8,11 +8,11 @@
 import open3d as o3d
 
 if __name__ == "__main__":
-    bunny = o3d.data.BunnyMesh()
-    gt_mesh = o3d.io.read_triangle_mesh(bunny.path)
-    gt_mesh.compute_vertex_normals()
-
-    pcd = gt_mesh.sample_points_poisson_disk(3000)
+    # bunny = o3d.data.BunnyMesh()
+    pcd = o3d.io.read_point_cloud(r'E:\project2024\TiTai_project\Titai-three-cam\examples\out1.ply')
+    # gt_mesh.compute_vertex_normals()
+    pcd.estimate_normals(search_param=o3d.geometry.KDTreeSearchParamHybrid(radius=0.1, max_nn=30))
+    # pcd = gt_mesh.sample_points_poisson_disk(3000)
     print("Displaying input pointcloud ...")
     o3d.visualization.draw([pcd], point_size=5)
 

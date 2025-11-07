@@ -28,7 +28,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Reconstruction system")
     parser.add_argument("--config",
                         help="path to the config file",
-                        default=None)
+                        default='config/tutorial.json'
+                        )
     parser.add_argument("--default_dataset",
                         help="(optional) default dataset to be used, only if "
                         "config file is not provided. "
@@ -37,9 +38,11 @@ if __name__ == "__main__":
                         default="lounge")
     parser.add_argument("--make",
                         help="Step 1) make fragments from RGBD sequence.",
+                        default=True,
                         action="store_true")
     parser.add_argument(
         "--register",
+        default=True,
         help="Step 2) register all fragments to detect loop closure.",
         action="store_true")
     parser.add_argument("--refine",

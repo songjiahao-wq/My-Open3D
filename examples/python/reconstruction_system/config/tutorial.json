@@ -1,7 +1,7 @@
 {
     "name": "Open3D reconstruction tutorial http://open3d.org/docs/release/tutorial/reconstruction_system/system_overview.html",
-    "path_dataset": "dataset/tutorial/",
-    "path_intrinsic": "",
+    "path_dataset": "\\\\DS218\\tmp\\sjh\\3dRGB-DEPTH\\kinect_2\\save_frame\\resize",
+    "path_intrinsic": "config/camera_intrinsic_kinect.json",
     "depth_max": 3.0,
     "voxel_size": 0.05,
     "depth_diff_max": 0.07,
